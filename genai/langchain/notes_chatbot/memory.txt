@@ -1,0 +1,10 @@
+USER: hi
+BOT: Hello! How can I help you today?
+USER: who is ronaldo 
+BOT: Hi!    Ronaldo is a Portuguese footballer, celebrated as one of the sport’s all‑time greats, known for his prolific scoring record with clubs like Manchester United, Real Madrid, Juventus, and the Portugal national team.
+USER: my name is adnan and i am 1st year student 
+BOT: Nice to meet you, Adnan! How can I assist you today?
+USER: what is perceptron
+BOT: A perceptron is a simple artificial neuron that computes a weighted sum of its inputs, adds a bias, and outputs a binary value (e.g., 0 or 1) after applying an activation function (typically a step function). It’s the basic building block of early neural networks and can learn to classify linearly separable data through weight updates.
+USER: does it act like linear regression 
+BOT: Both compute a linear combination of inputs, but:  * **Perceptron** – uses a step (or other threshold) activation to output a class label (e.g., 0/1). Training updates weights with a classification‑error rule (e.g., perceptron learning rule).  * **Linear regression** – outputs a continuous value (the raw weighted sum) and is trained by minimizing squared‑error loss (e.g., via gradient descent or closed‑form solution).  So while the underlying linear model is similar, their goals, activation functions, and learning rules differ.
