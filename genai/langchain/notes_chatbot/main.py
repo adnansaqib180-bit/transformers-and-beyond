@@ -1,77 +1,99 @@
-import os
-import streamlit as st
+import os,json
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.messages import HumanMessage, AIMessage
+from dotenv import load_dotenv
+load_dotenv()
+from langchain_core.runnables import RunnableLambda,RunnableParallel,RunnablePassthrough
+from langchain_core.output_parsers import StrOutputParser
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_chroma import Chroma
+HISTORY_FILE ='transformers-and-beyond/genai/langchain/notes_chatbot/history.json'
+def load_history(path):
+    if not os.path.exists(path) or os.path.getsize(path) == 0:
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as file:
+            history = json.load(file)[-10:]
+            return history 
+    except Exception:
+        return []
 
-st.set_page_config(page_title="AI Notes Assistant", layout="centered")
+def save_history(path, user_msg, bot_msg):
+    history = []
+    if os.path.exists(path) and os.path.getsize(path) > 0:
+        try:
+            with open(path, "r", encoding="utf-8") as file:
+                history = json.load(file)
+        except Exception:
+            history = []
+    history.append({"role": "user", "content": user_msg})
+    history.append({"role": "assistant", "content": bot_msg})
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(history, file, indent=4, ensure_ascii=False)
 
-FILE_PATH = r'c:\Users\USER\OneDrive\Desktop\my projects\transformers-and-beyond\genai\langchain\notes_chatbot\memory.txt'
 
-st.title("Smart Notes Chatbot")
-st.caption("Powered by Groq & LangChain - Permanent Memory Enabled")
+main_model = ChatGroq(model= 'openai/gpt-oss-120b')
+parser =  StrOutputParser()
 
-def load_history():
-    messages = []
-    if os.path.exists(FILE_PATH):
-        with open(FILE_PATH, "r", encoding="utf-8") as f:
-            for line in f:
-                if line.startswith("USER: "):
-                    messages.append({"role": "user", "content": line[6:].strip()})
-                elif line.startswith("BOT: "):
-                    messages.append({"role": "assistant", "content": line[5:].strip()})
-    return messages
-
-def save_message(role, content):
-    clean_content = str(content).replace("\n", " ")
-    prefix = "USER: " if role == "user" else "BOT: "
-    with open(FILE_PATH, "a", encoding="utf-8") as f:
-        f.write(prefix + clean_content + "\n")
-        f.flush()
-        os.fsync(f.fileno())
-
-if "display_messages" not in st.session_state:
-    st.session_state.display_messages = load_history()
-
-for msg in st.session_state.display_messages:
-    with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
-
-client = ChatGroq(model="openai/gpt-oss-120b")
-
-prompt = ChatPromptTemplate.from_messages([
-    ("system", "You are a helpful assistant who gives short and to-the-point answers until the user asks for details."),
-    MessagesPlaceholder(variable_name="chat_history"),
-    ("human", "{query}")
+prompt_simplechat = ChatPromptTemplate.from_messages([
+    ("system", "You are a helpful assistant. who gives short and point to point asnwer to user untill he/se wants detail"),
+    MessagesPlaceholder(variable_name="history"), 
+    ("human", "{user_input}")
 ])
 
-chain = prompt | client
 
-query = st.chat_input("Apna sawal yahan likhein...")
 
-if st.session_state.display_messages:
-    if st.button("Clear Chat"):
-        st.session_state.display_messages = []
-        st.rerun()
+main_chain = prompt_simplechat  | main_model | parser 
+while True:
+    print('\n=-=-==-=-=-=-=-=-=- chat bot -=-=-=-=-=-=-=-=-=-=-=-=-=-')
+    print('\n =-=-=-=-=- select -=-=-=-=-=')
+    print('\n 1. simple chat ')
+    print('\n 2. chat with pdf  ')
 
-if query:
-    with st.chat_message("user"):
-        st.markdown(query)
-    save_message("user", query)
-    st.session_state.display_messages.append({"role": "user", "content": query})
+    user = input('\n enter your choice :::---> ')
+    if user == '1'.strip():
+        active_chain = main_chain
+        break
+    elif user == '2'.strip():
+        prompt_docschat  = ChatPromptTemplate.from_messages([
+        ("system", """You are a helpful assistant.
+        Answer the question based on the context provided below.
+        If the answer is not in the context, simply state, 'I could not find the answer to this in the document.'
 
-    all_saved_messages = load_history()
-    langchain_history = []
-    for m in all_saved_messages[:-1][-20:]:
-        if m["role"] == "user":
-            langchain_history.append(HumanMessage(content=m["content"]))
-        else:
-            langchain_history.append(AIMessage(content=m["content"]))
+        Context:
+        {context}"""),
+        ("human", "{question}")
+        ])
 
-    with st.chat_message("assistant"):
-        full_response = st.write_stream(
-            chain.stream({"chat_history": langchain_history, "query": query})
+        pdf_path = input("PDF file ka path dalein: ").strip('"')
+        docs = PyPDFLoader(pdf_path).load()
+        chunks = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50).split_documents(docs)
+        embeddings= GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001")
+        vector_db = Chroma.from_documents(chunks, embeddings)
+        retriever = vector_db.as_retriever(search_kwargs={"k": 3})
+        def format_docs(docs):
+            return "\n\n".join(doc.page_content for doc in docs)
+
+        parallel_chain = RunnableParallel(
+            {'context' : retriever | RunnableLambda(format_docs),
+            'question' : RunnablePassthrough()
+            }
         )
+        simple_chian = prompt_docschat | main_model | parser 
 
-    save_message("assistant", full_response)
-    st.session_state.display_messages.append({"role": "assistant", "content": full_response})
+        docs_chian = parallel_chain | simple_chian
+        active_chain = docs_chian
+        break
+    else:
+        print('invalid input')
+
+while True:
+    query = input("\nYou: ")
+    if query.lower() in ["exit", "quit"]:
+        print("Allah Hafiz!")
+        break
+    
+    answer = active_chain.invoke(query)
+    print("Bot:", answer)
