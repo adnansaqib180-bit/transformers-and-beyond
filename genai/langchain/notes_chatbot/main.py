@@ -1,6 +1,6 @@
 import os,json
 from langchain_groq import ChatGroq
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.prompts import PromptTemplate
 from dotenv import load_dotenv
 load_dotenv()
 from langchain_core.runnables import RunnableLambda,RunnableParallel,RunnablePassthrough
@@ -37,15 +37,16 @@ def save_history(path, user_msg, bot_msg):
 main_model = ChatGroq(model= 'openai/gpt-oss-120b')
 parser =  StrOutputParser()
 
-prompt_simplechat = ChatPromptTemplate.from_messages([
-    ("system", "You are a helpful assistant. who gives short and point to point asnwer to user untill he/se wants detail"),
-    MessagesPlaceholder(variable_name="history"), 
-    ("human", "{user_input}")
-])
+prompt_simplechat = PromptTemplate('''
+     You are a helpful assistant. who gives short and point to point asnwer to user untill he/se wants detail"
+     --- Chat History (First 15 Messages) ---
+    {history}
 
+    --- User Question ---
+    {question}
 
+''')
 
-main_chain = prompt_simplechat  | main_model | parser 
 while True:
     print('\n=-=-==-=-=-=-=-=-=- chat bot -=-=-=-=-=-=-=-=-=-=-=-=-=-')
     print('\n =-=-=-=-=- select -=-=-=-=-=')
@@ -54,18 +55,28 @@ while True:
 
     user = input('\n enter your choice :::---> ')
     if user == '1'.strip():
-        active_chain = main_chain
+        parallel_chain = RunnableParallel({
+            'question' : RunnablePassthrough(),
+            'history' :  RunnableLambda(lambda _: load_history(HISTORY_FILE))
+            }
+        )
+        main_chain = prompt_simplechat  | main_model | parser 
+        active_chain = parallel_chain | main_chain
         break
     elif user == '2'.strip():
-        prompt_docschat  = ChatPromptTemplate.from_messages([
-        ("system", """You are a helpful assistant.
+        prompt_docschat  = PromptTemplate('''
+        You are a helpful assistant.
+        -------------- last chats : --------------
+        {history}
+        -----------------------------------------
         Answer the question based on the context provided below.
         If the answer is not in the context, simply state, 'I could not find the answer to this in the document.'
 
-        Context:
-        {context}"""),
-        ("human", "{question}")
-        ])
+        --------------- Context: -----------
+        {context}
+        ------------------------------------
+        user : {question}
+        ''')
 
         pdf_path = input("PDF file ka path dalein: ").strip('"')
         docs = PyPDFLoader(pdf_path).load()
@@ -78,7 +89,8 @@ while True:
 
         parallel_chain = RunnableParallel(
             {'context' : retriever | RunnableLambda(format_docs),
-            'question' : RunnablePassthrough()
+            'question' : RunnablePassthrough(),
+            'history' :  RunnableLambda(lambda _: load_history(HISTORY_FILE))
             }
         )
         simple_chian = prompt_docschat | main_model | parser 
@@ -96,4 +108,5 @@ while True:
         break
     
     answer = active_chain.invoke(query)
+    save_history(HISTORY_FILE,query,answer)
     print("Bot:", answer)
