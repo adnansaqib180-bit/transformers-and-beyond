@@ -1,3 +1,4 @@
+print('libraries are loading ..................')
 import os,json
 from langchain_groq import ChatGroq
 from langchain_core.prompts import PromptTemplate
@@ -37,7 +38,7 @@ def save_history(path, user_msg, bot_msg):
 main_model = ChatGroq(model= 'openai/gpt-oss-120b')
 parser =  StrOutputParser()
 
-prompt_simplechat = PromptTemplate('''
+prompt_simplechat = PromptTemplate.from_template('''
      You are a helpful assistant. who gives short and point to point asnwer to user untill he/se wants detail"
      --- Chat History (First 15 Messages) ---
     {history}
@@ -64,7 +65,7 @@ while True:
         active_chain = parallel_chain | main_chain
         break
     elif user == '2'.strip():
-        prompt_docschat  = PromptTemplate('''
+        prompt_docschat  = PromptTemplate.from_template('''
         You are a helpful assistant.
         -------------- last chats : --------------
         {history}
